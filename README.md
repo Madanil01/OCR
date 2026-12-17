@@ -22,6 +22,9 @@ Buka http://localhost:3000. Master data dibaca dari `data/master.json`.
 
 Ganti file Excel di folder induk, jalankan `update_master.ps1`, lalu salin isi `data/master_env.txt` yang baru ke `MASTER_DATA` di Vercel dan Redeploy.
 
+Pembagian brand per toko diambil dari `Master pembagian brand*.xlsx` (kolom Dept Code, ID VENDOR, BRAND berisi VL, VD, AP, KC).
+Daftar brand selalu ikut file itu. Persennya ikut invoice listrik terakhir di `UPLOAD SHOWROOM*.xlsx` bila brand-nya sama, selain itu dibagi rata.
+
 Folder `data` berisi nama vendor dan sengaja tidak di-commit.
 
 ## Struktur

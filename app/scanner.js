@@ -139,7 +139,7 @@ function Card({ r, check: { bad, warn }, set, busy, onZoom, onTurn, onRemove }) 
           <output>{rp(am[i])}</output><button className="t del" onClick={() => set({ brand: even(d.brand.filter(x => x !== b).map(x => x.id)) })}>Hapus</button></div>)}
         <div className="ba"><select aria-label="Tambah brand" value="" onChange={e => set({ brand: even([...d.brand.map(b => b.id), e.target.value]) })}><option value="">+ Tambah brand</option>{M.BR.filter(b => !d.brand.some(x => x.id === String(b[0]))).map(b => <option key={b[0]} value={b[0]}>{b[1]}</option>)}</select>
           {d.brand.length > 1 && <button className="t" onClick={() => set({ brand: even(d.brand.map(b => b.id)) })}>Bagi rata</button>}
-          {pat && <button className="t" onClick={() => set({ brand: pat })}>Pakai pola invoice terakhir</button>}</div></div>
+          {pat && <button className="t" onClick={() => set({ brand: pat })}>Pakai master brand</button>}</div></div>
       <label className="w">Deskripsi invoice<textarea value={d.ket} onChange={e => set({ ket: e.target.value })} /></label>
       <label className="w">Catatan (PPh, reimbursement, dll.)<textarea value={d.catatan} onChange={e => set({ catatan: e.target.value })} /></label>
       <div className="w"><button className="t del" onClick={onRemove}>Hapus invoice ini</button></div>
