@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors } from '../lib/master';
-import { ocr, store, toCanvas } from '../lib/ocr';
+import { isPdf, ocr, pdfPages, store, toCanvas } from '../lib/ocr';
 import { parseInvoice } from '../lib/parse';
 
 const jpeg = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
@@ -26,17 +26,39 @@ export default function Scanner({ master }) {
   const remove = id => { setRows(rs => rs.filter(r => r.id !== id)); store(s => s.delete(id)); };
 
   async function scan(src, turn, label) {
-    const c = await toCanvas(src, turn);
-    const lines = await ocr(await createImageBitmap(c), p => setJob({ label, p }));
-    if (lines.length < 5) throw new Error('teks tidak terbaca, coba foto lebih dekat dan terang');
-    return { data: prepare(parseInvoice(lines)), img: await jpeg(c, .8) };
+    let first;
+    for (const t of turn == null ? [0, 1, 3, 2] : [turn]) { // foto menyamping atau terbalik: dicoba diputar sendiri
+      const c = await toCanvas(src, t), lines = await ocr(await createImageBitmap(c), p => setJob({ label: t && turn == null ? label + ', mencoba posisi lain' : label, p }));
+      if (lines.length < 5) continue;
+      const data = parseInvoice(lines), r = async () => ({ data: prepare(data), img: await jpeg(c, .8) });
+      if (data.dpp && (data.no || data.tgl)) return r();
+      first ??= await r();
+    }
+    if (!first) throw new Error('teks tidak terbaca, coba foto lebih dekat dan terang');
+    return first;
+  }
+  // Satu PDF = satu invoice. Halaman berikutnya dibaca hanya bila nominal belum ketemu di halaman sebelumnya.
+  async function scanPdf(file, label) {
+    const pdf = await pdfPages(file); let lines = [], y = 0, img, data;
+    try {
+      for (let i = 1; i <= pdf.count; i++) {
+        const c = await pdf.page(i); img ??= await jpeg(c, .8);
+        const l = await ocr(await createImageBitmap(c), p => setJob({ label: pdf.count > 1 ? `${label}, halaman ${i}` : label, p }));
+        lines = [...lines, ...l.map(x => ({ ...x, y: x.y + y }))]; y += c.height;
+        if (lines.length < 5) continue;
+        data = parseInvoice(lines); if (data.dpp && data.ppn && data.no) break;
+      }
+    } finally { pdf.close(); }
+    if (!data) throw new Error('teks tidak terbaca');
+    return { data: prepare(data), img };
   }
   async function read(files) {
-    files = [...files].filter(f => f.type.startsWith('image/')); if (busy || !files.length) return;
+    const all = [...files]; files = all.filter(f => f.type.startsWith('image/') || isPdf(f)); if (busy || !all.length) return;
+    if (!files.length) { setMsg('File harus berupa foto (JPG, PNG) atau PDF.'); return; }
     const fail = []; setMsg('');
     for (let i = 0; i < files.length; i++) {
       const label = files.length > 1 ? `Membaca ${i + 1} dari ${files.length}` : 'Membaca invoice'; setJob({ label, p: 0 });
-      try { const r = { id: Date.now() + '-' + i, ...await scan(files[i], 0, label) }; store(s => s.put(r)); setRows(x => [...x, r]); }
+      try { const r = { id: Date.now() + '-' + i, ...await (isPdf(files[i]) ? scanPdf(files[i], label) : scan(files[i], null, label)) }; store(s => s.put(r)); setRows(x => [...x, r]); }
       catch (e) { fail.push(`${files[i].name} (${e.message})`); }
     }
     setJob(null); setMsg(fail.length ? 'Gagal dibaca: ' + fail.join(', ') : 'Selesai. Cocokkan dengan dokumen asli sebelum diunduh.');
@@ -65,11 +87,11 @@ export default function Scanner({ master }) {
 
   return <>
     <h1>Scan invoice non-PO</h1>
-    <p>Foto invoice, cek hasil bacanya, lalu unduh Excel untuk Odoo. Foto diproses di perangkat ini dan tidak dikirim ke mana pun.</p>
+    <p>Foto atau upload invoice, cek hasil bacanya, lalu unduh Excel untuk Odoo. Foto diproses di perangkat ini dan tidak dikirim ke mana pun.</p>
     <div className="pick" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); read(e.dataTransfer.files); }}>
       <label className={'btn' + (busy ? ' off' : '')}>Foto invoice<input id="cam" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e => { const f = [...e.target.files]; e.target.value = ''; read(f); }} /></label>
-      <label className={'btn alt' + (busy ? ' off' : '')}>Pilih dari galeri<input id="gal" type="file" accept="image/*" multiple disabled={busy} onChange={e => { const f = [...e.target.files]; e.target.value = ''; read(f); }} /></label>
-      <span>Satu foto untuk satu invoice. Posisi tegak, seluruh kertas masuk, hindari bayangan.</span>
+      <label className={'btn alt' + (busy ? ' off' : '')}>Upload foto / PDF<input id="gal" type="file" accept="image/*,application/pdf" multiple disabled={busy} onChange={e => { const f = [...e.target.files]; e.target.value = ''; read(f); }} /></label>
+      <span>Satu foto atau satu PDF untuk satu invoice, boleh pilih banyak sekaligus. Posisi tegak, seluruh kertas masuk, hindari bayangan.</span>
     </div>
     {job && <div className="job" role="status">{job.label}{job.p ? ` ${Math.round(job.p * 100)}%` : ', menyiapkan…'}<progress value={job.p || undefined} max="1" /></div>}
     {msg && <div className="msg" role="status">{msg}</div>}

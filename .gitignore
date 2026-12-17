@@ -2,3 +2,5 @@ node_modules
 .next
 .env*
 .vercel
+# berisi nama vendor, jangan di-commit
+data

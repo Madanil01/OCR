@@ -1,5 +1,5 @@
 import { access } from '../lib/auth';
-import master from '../data/master.json';
+import { master } from '../lib/data';
 import Login from './login';
 import Scanner from './scanner';
 
@@ -9,5 +9,7 @@ export default async function Page() {
   const a = await access();
   if (a === 'setup') return <><h1>Password belum diatur</h1><p>Tambahkan environment variable APP_PASSWORD di Vercel (Settings, Environment Variables), lalu deploy ulang.</p></>;
   if (a === 'login') return <Login />;
-  return <Scanner master={master} />;
+  const m = master();
+  if (!m) return <><h1>Master data belum diatur</h1><p>Tambahkan environment variable MASTER_DATA di Vercel (isinya dari file data/master_env.txt yang dibuat update_master.ps1), lalu deploy ulang.</p></>;
+  return <Scanner master={m} />;
 }
