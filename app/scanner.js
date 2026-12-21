@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors } from '../lib/master';
 import { isPdf, ocr, pdfPages, store, toCanvas } from '../lib/ocr';
 import { parseInvoice } from '../lib/parse';
+import MasterPanel from './master-panel';
 
 const jpeg = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
 
-export default function Scanner({ master }) {
+export default function Scanner({ master, canSave, canUndo }) {
   setMaster(master);
   const [rows, setRows] = useState([]), [job, setJob] = useState(null), [msg, setMsg] = useState(''), [zoom, setZoom] = useState(null), [sure, setSure] = useState(false);
   const dlg = useRef(null), busy = !!job;
@@ -102,6 +103,7 @@ export default function Scanner({ master }) {
       <button id="dl" onClick={download} disabled={busy || nb > 0}>Unduh Excel</button>
     </div>}
     {rows.map((r, i) => <Card key={r.id} r={r} check={checks[i]} busy={busy} set={p => change(r.id, p)} onZoom={setZoom} onTurn={() => turn(r)} onRemove={() => remove(r.id)} />)}
+    <MasterPanel master={master} canSave={canSave} canUndo={canUndo} busy={busy} />
     <dialog ref={dlg} onClick={() => dlg.current.close()} onClose={() => setZoom(null)}>{zoom && <img src={zoom} alt="Invoice ukuran besar" />}</dialog>
   </>;
 }
@@ -109,7 +111,7 @@ export default function Scanner({ master }) {
 function Card({ r, check: { bad, warn }, set, busy, onZoom, onTurn, onRemove }) {
   const d = r.data, [src, setSrc] = useState('');
   useEffect(() => { const u = URL.createObjectURL(r.img); setSrc(u); return () => URL.revokeObjectURL(u); }, [r.img]);
-  const depts = useMemo(() => M.DP.map(x => <option key={x[0]} value={x[0]}>{x[1]} {x[2]}{x[3] ? ' (tutup)' : ''}</option>), []);
+  const depts = useMemo(() => M.DP.map(x => <option key={x[0]} value={x[0]}>{x[1]} {x[2]}{x[3] ? ' (tutup)' : ''}</option>), [M]); // dihitung ulang setelah master diperbarui
   const inp = (k, label, props = {}) => <label>{label}<input value={d[k] ?? ''} onChange={e => set({ [k]: e.target.value })} {...props} /></label>;
   const nom = (k, label) => inp(k, label, { type: 'number', step: 'any', inputMode: 'decimal', className: 'n' });
   const sel = (k, label, opts) => <label>{label}<select value={d[k] ?? ''} onChange={e => set(k === 'dept' ? { dept: e.target.value, ...(pattern(e.target.value) ? { brand: pattern(e.target.value) } : {}) } : { [k]: e.target.value })}><option value="">(kosong)</option>{opts}</select></label>;
