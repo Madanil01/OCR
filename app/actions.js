@@ -1,8 +1,9 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { access, signIn } from '../lib/auth';
-import { canSave, previous, save } from '../lib/data';
+import { canSave, previous, save, ubahRiwayat } from '../lib/data';
 import { invalid } from '../lib/masterfile';
+import { invalidRiwayat, keyOf } from '../lib/riwayat';
 
 export async function login(_, form) {
   if (await signIn(String(form.get('password') || ''))) redirect('/');
@@ -22,3 +23,21 @@ export async function undoMaster(versi) {
   if (await access() !== 'ok') return 'Sesi habis, muat ulang halaman lalu masuk lagi.';
   const p = await previous(); return p ? write(p, versi) : 'Tidak ada versi sebelumnya.';
 }
+
+/* ---------- database tagihan ---------- */
+async function tulis(list, fn) {
+  if (await access() !== 'ok') return 'Sesi habis, muat ulang halaman lalu masuk lagi.';
+  if (!canSave) return 'Penyimpanan belum dibuat di Vercel.';
+  if (list && invalidRiwayat(list)) return 'Data tagihan tidak valid, tidak ada yang disimpan.';
+  try { await ubahRiwayat(fn); return ''; } catch (e) { console.error('Database tagihan gagal disimpan:', e); return 'Penyimpanan sedang bermasalah, coba lagi sebentar lagi.'; }
+}
+const rapi = x => ({ no: x.no, dept: x.dept, toko: x.toko, jenis: x.jenis, dari: x.dari, sampai: x.sampai, ke: x.ke, kali: x.kali, dpp: x.dpp, tgl: x.tgl, ket: x.ket, src: x.src });
+// Dari kartu yang diunduh: mengganti catatan kartu yang sama, supaya koreksi lalu unduh ulang tidak menjadi dobel
+export async function catatTagihan(list) {
+  return tulis(list, old => { const src = new Set(list.map(x => x.src)), k = new Set(list.map(keyOf)); return [...old.filter(x => !(x.src && src.has(x.src)) && !k.has(keyOf(x))), ...list.map(rapi)]; });
+}
+// Dari Excel lama: hanya menambah yang belum ada
+export async function imporRiwayat(list) {
+  return tulis(list, old => { const k = new Set(old.map(keyOf)); return [...old, ...list.filter(x => !k.has(keyOf(x))).map(rapi)]; });
+}
+export async function hapusTagihan(key) { return tulis(null, old => old.filter(x => keyOf(x) !== key)); }

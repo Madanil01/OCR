@@ -1,21 +1,28 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors } from '../lib/master';
 import { isPdf, ocr, pdfPages, store, toCanvas } from '../lib/ocr';
 import { parseInvoice } from '../lib/parse';
+import { dariKartu, pasangPeriode, periksa, rentang, tanda } from '../lib/riwayat';
+import { catatTagihan } from './actions';
 import MasterPanel from './master-panel';
+import RiwayatPanel from './riwayat-panel';
 
 const jpeg = (c, q) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
 
-export default function Scanner({ master, canSave, canUndo }) {
-  setMaster(master);
+export default function Scanner({ master, canSave, canUndo, riwayat }) {
+  setMaster(master); const router = useRouter();
   const [rows, setRows] = useState([]), [job, setJob] = useState(null), [msg, setMsg] = useState(''), [zoom, setZoom] = useState(null), [sure, setSure] = useState(false);
   const dlg = useRef(null), busy = !!job;
 
   useEffect(() => { store(s => s.getAll(), 'readonly').then(x => x?.length && setRows(r => r.length ? r : x.filter(y => y.data?.brand))); }, []);
   useEffect(() => { if (zoom) dlg.current.showModal(); }, [zoom]);
 
-  const checks = rows.map(r => issues(r.data, rows)), nb = checks.filter(c => c.bad.length).length, total = rows.reduce((a, r) => a + num(r.data.total), 0);
+  const checks = rows.map(r => {
+    const c = issues(r.data, rows), h = periksa(r, riwayat, rows), yakin = r.data.yakin === tanda(r.data);
+    return { bad: [...c.bad, ...(yakin ? [] : h.dobel.map(t => 'Kemungkinan dobel. ' + t))], warn: [...c.warn, ...(yakin ? h.dobel.map(t => 'Dinyatakan bukan dobel. ' + t) : []), ...h.warn], h, yakin, catat: riwayat.some(x => x.src === r.id) };
+  }), nb = checks.filter(c => c.bad.length).length, total = rows.reduce((a, r) => a + num(r.data.total), 0);
 
   function change(id, patch) {
     setRows(rs => rs.map(r => {
@@ -78,7 +85,11 @@ export default function Scanner({ master, canSave, canUndo }) {
         ws['!cols'] = a[0].map((_, c) => ({ wch: Math.min(45, Math.max(8, ...a.map(x => x[c] == null ? 0 : x[c].z ? 11 : String(x[c]).length + 1))) }));
         X.utils.book_append_sheet(wb, ws, name);
       }
+      const daftar = rows.map(dariKartu);
       X.writeFile(wb, `upload_invoice_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}_${p(t.getHours())}${p(t.getMinutes())}.xlsx`);
+      if (!canSave) { setMsg('Excel terunduh. Tagihan belum dicatat karena penyimpanan belum aktif.'); return; }
+      let e; try { e = await catatTagihan(daftar); } catch { e = 'Koneksi terputus.'; }
+      setMsg(e ? `Excel terunduh, tetapi tagihan BELUM tercatat di database: ${e} Klik Unduh Excel sekali lagi.` : `Excel terunduh dan ${rows.length} invoice tercatat di database tagihan.`); if (!e) router.refresh();
     } catch (e) { setMsg('Excel gagal dibuat: ' + e.message); }
   }
   function clear() {
@@ -103,12 +114,13 @@ export default function Scanner({ master, canSave, canUndo }) {
       <button id="dl" onClick={download} disabled={busy || nb > 0}>Unduh Excel</button>
     </div>}
     {rows.map((r, i) => <Card key={r.id} r={r} check={checks[i]} busy={busy} set={p => change(r.id, p)} onZoom={setZoom} onTurn={() => turn(r)} onRemove={() => remove(r.id)} />)}
+    <RiwayatPanel riwayat={riwayat} canSave={canSave} busy={busy} />
     <MasterPanel master={master} canSave={canSave} canUndo={canUndo} busy={busy} />
     <dialog ref={dlg} onClick={() => dlg.current.close()} onClose={() => setZoom(null)}>{zoom && <img src={zoom} alt="Invoice ukuran besar" />}</dialog>
   </>;
 }
 
-function Card({ r, check: { bad, warn }, set, busy, onZoom, onTurn, onRemove }) {
+function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onTurn, onRemove }) {
   const d = r.data, [src, setSrc] = useState('');
   useEffect(() => { const u = URL.createObjectURL(r.img); setSrc(u); return () => URL.revokeObjectURL(u); }, [r.img]);
   const depts = useMemo(() => M.DP.map(x => <option key={x[0]} value={x[0]}>{x[1]} {x[2]}{x[3] ? ' (tutup)' : ''}</option>), [M]); // dihitung ulang setelah master diperbarui
@@ -122,7 +134,13 @@ function Card({ r, check: { bad, warn }, set, busy, onZoom, onTurn, onRemove }) 
       <button className="t" onClick={onTurn} disabled={busy}>Putar 90° dan baca ulang</button>
     </div>
     <div className="grid">
-      <div className={'st w ' + (bad.length ? 'bad' : warn.length ? 'warn' : 'ok')}>{bad.length ? 'Belum bisa diekspor' : warn.length ? 'Perlu dicek' : 'Hitungan cocok'}{list.length > 0 && <ul>{list.map(t => <li key={t}>{t}</li>)}</ul>}</div>
+      <div className={'st w ' + (bad.length ? 'bad' : warn.length ? 'warn' : 'ok')}>{bad.length ? 'Belum bisa diekspor' : warn.length ? 'Perlu dicek' : 'Hitungan cocok'}{list.length > 0 && <ul>{list.map(t => <li key={t}>{t}</li>)}</ul>}
+        {h.dobel.length > 0 && !yakin && <button className="t" onClick={() => set({ yakin: tanda(d) })}>Sudah dicek, ini bukan dobel</button>}</div>
+      <div className="w rwk"><div className="lab">Tagihan terakhir toko ini{catat ? ' (invoice ini sudah tercatat di database)' : ''}</div>
+        {h.akhir ? <><Lalu x={h.akhir} />
+          {h.saran && <button className="t" onClick={() => set({ ket: pasangPeriode(d.ket, h.saran) })}>Pakai periode lanjutan {h.saran}</button>}
+          {h.lalu.length > 1 && <details><summary>Tagihan sebelumnya: {h.lalu.length - 1}</summary>{h.lalu.slice(1, 13).map((x, i) => <Lalu key={i} x={x} />)}</details>}</>
+          : <div>Belum ada di database untuk toko dan jenis tagihan ini.</div>}</div>
       {inp('no', 'No invoice', { autoCapitalize: 'characters' })}
       {inp('tgl', 'Tanggal', { type: 'date' })}
       {inp('due', 'Jatuh tempo', { type: 'date' })}
@@ -148,3 +166,5 @@ function Card({ r, check: { bad, warn }, set, busy, onZoom, onTurn, onRemove }) 
     </div>
   </article>;
 }
+
+const Lalu = ({ x }) => <div className="lalu"><b>{x.ket}</b><span>{x.dari ? `Periode ${rentang(x.dari, x.sampai)}, ` : ''}DPP {rp(x.dpp)}, no {x.no}</span></div>;

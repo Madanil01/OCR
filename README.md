@@ -31,6 +31,11 @@ Daftar brand selalu ikut file itu. Persennya ikut kolom PERSEN bila diisi (forma
 
 Folder `data` berisi nama vendor dan sengaja tidak di-commit.
 
+## Database tagihan
+
+Mencegah satu periode ditagih dua kali. Isi awal: buka bagian Database tagihan, upload file UPLOAD SHOWROOM. Setelah itu tiap invoice tercatat otomatis saat Excel diunduh.
+Disimpan di Blob privat (`riwayat.json`), atau `data/riwayat.json` di komputer sendiri. Aturan pengecekan ada di `lib/riwayat.js`.
+
 ## Struktur
 
 - `public/ocr/worker.js`: mesin OCR. File `pdf*` di folder itu disalin dari paket `pdfjs-dist`; salin ulang bila versinya dinaikkan.
