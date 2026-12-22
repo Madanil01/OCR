@@ -31,7 +31,7 @@ async function tulis(list, fn) {
   if (list && invalidRiwayat(list)) return 'Data tagihan tidak valid, tidak ada yang disimpan.';
   try { await ubahRiwayat(fn); return ''; } catch (e) { console.error('Database tagihan gagal disimpan:', e); return 'Penyimpanan sedang bermasalah, coba lagi sebentar lagi.'; }
 }
-const rapi = x => ({ no: x.no, dept: x.dept, toko: x.toko, jenis: x.jenis, dari: x.dari, sampai: x.sampai, ke: x.ke, kali: x.kali, dpp: x.dpp, tgl: x.tgl, ket: x.ket, src: x.src });
+const rapi = x => ({ no: x.no, dept: x.dept, toko: x.toko, jenis: x.jenis, dari: x.dari, sampai: x.sampai, ke: x.ke, kali: x.kali, dpp: x.dpp, uang: x.uang || 'IDR', tgl: x.tgl, ket: x.ket, src: x.src });
 // Dari kartu yang diunduh: mengganti catatan kartu yang sama, supaya koreksi lalu unduh ulang tidak menjadi dobel
 export async function catatTagihan(list) {
   return tulis(list, old => { const src = new Set(list.map(x => x.src)), k = new Set(list.map(keyOf)); return [...old.filter(x => !(x.src && src.has(x.src)) && !k.has(keyOf(x))), ...list.map(rapi)]; });

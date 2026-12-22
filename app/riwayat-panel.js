@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { rp } from '../lib/master';
+import { uang } from '../lib/master';
 import { readBook } from '../lib/masterfile';
 import { bacaRiwayat, keyOf, rentang } from '../lib/riwayat';
 import { hapusTagihan, imporRiwayat } from './actions';
@@ -32,8 +32,8 @@ export default function RiwayatPanel({ riwayat, canSave, busy }) {
   }
   async function unduh() {
     const X = await import('xlsx'), wb = X.utils.book_new();
-    const a = [['Dept Code', 'Showroom', 'Jenis', 'Angsuran', 'Periode dari', 'Periode sampai', 'DPP', 'No invoice', 'Tanggal invoice', 'Deskripsi'], ...[...riwayat].sort((x, y) => x.dept.localeCompare(y.dept) || x.jenis.localeCompare(y.jenis) || (y.sampai || y.tgl).localeCompare(x.sampai || x.tgl)).map(x => [x.dept, x.toko, x.jenis, x.ke ? `${x.ke} dari ${x.kali}` : '', x.dari, x.sampai, x.dpp, x.no, x.tgl, x.ket])];
-    const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [10, 42, 18, 12, 13, 14, 15, 32, 15, 70].map(wch => ({ wch })); ws['!autofilter'] = { ref: ws['!ref'] };
+    const a = [['Dept Code', 'Showroom', 'Jenis', 'Angsuran', 'Periode dari', 'Periode sampai', 'Mata uang', 'DPP', 'No invoice', 'Tanggal invoice', 'Deskripsi'], ...[...riwayat].sort((x, y) => x.dept.localeCompare(y.dept) || x.jenis.localeCompare(y.jenis) || (y.sampai || y.tgl).localeCompare(x.sampai || x.tgl)).map(x => [x.dept, x.toko, x.jenis, x.ke ? `${x.ke} dari ${x.kali}` : '', x.dari, x.sampai, x.uang || 'IDR', { t: 'n', v: x.dpp, z: x.dpp % 1 ? '#,##0.00' : '#,##0' }, x.no, x.tgl, x.ket])];
+    const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [10, 42, 18, 12, 13, 14, 10, 15, 32, 15, 70].map(wch => ({ wch })); ws['!autofilter'] = { ref: ws['!ref'] };
     X.utils.book_append_sheet(wb, ws, 'Database tagihan'); X.writeFile(wb, 'database_tagihan.xlsx');
   }
 
@@ -54,6 +54,6 @@ export default function RiwayatPanel({ riwayat, canSave, busy }) {
     </div>}
     {riwayat.length > 0 && <label className="cari">Cari toko, nomor invoice, atau deskripsi<input value={cari} onChange={e => setCari(e.target.value)} placeholder="Contoh: kota wisata rent" /></label>}
     {q.length > 1 && <p>{hasil.length ? `${hasil.length} tagihan${hasil.length > 30 ? ', ditampilkan 30 terbaru' : ''}` : 'Tidak ditemukan'}</p>}
-    {hasil.length > 0 && <ul className="rw">{hasil.slice(0, 30).map(x => { const k = keyOf(x); return <li key={k}><div><b>{x.ket}</b><br />{x.no}, tanggal {x.tgl || 'kosong'}, DPP {rp(x.dpp)}{x.dari ? `, periode ${rentang(x.dari, x.sampai)}` : ''}<br />{x.dept ? `${x.dept} ${x.toko}` : 'Toko tidak dikenali'}</div>{canSave && <button className="t del" disabled={off} onClick={() => sure === k ? kirim(() => hapusTagihan(k), 'Tagihan dihapus dari database.') : setSure(k)}>{sure === k ? 'Klik lagi' : 'Hapus'}</button>}</li>; })}</ul>}
+    {hasil.length > 0 && <ul className="rw">{hasil.slice(0, 30).map(x => { const k = keyOf(x); return <li key={k}><div><b>{x.ket}</b><br />{x.no}, tanggal {x.tgl || 'kosong'}, DPP {uang(x.dpp, x.uang)}{x.dari ? `, periode ${rentang(x.dari, x.sampai)}` : ''}<br />{x.dept ? `${x.dept} ${x.toko}` : 'Toko tidak dikenali'}</div>{canSave && <button className="t del" disabled={off} onClick={() => sure === k ? kirim(() => hapusTagihan(k), 'Tagihan dihapus dari database.') : setSure(k)}>{sure === k ? 'Klik lagi' : 'Hapus'}</button>}</li>; })}</ul>}
   </details>;
 }

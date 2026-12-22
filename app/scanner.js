@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors } from '../lib/master';
+import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors, UANG, angka, uang, bacaAngka } from '../lib/master';
 import { isPdf, ocr, pdfPages, store, toCanvas } from '../lib/ocr';
 import { parseInvoice } from '../lib/parse';
 import { dariKartu, pasangPeriode, periksa, rentang, tanda } from '../lib/riwayat';
@@ -22,7 +22,7 @@ export default function Scanner({ master, canSave, canUndo, riwayat }) {
   const checks = rows.map(r => {
     const c = issues(r.data, rows), h = periksa(r, riwayat, rows), yakin = r.data.yakin === tanda(r.data);
     return { bad: [...c.bad, ...(yakin ? [] : h.dobel.map(t => 'Kemungkinan dobel. ' + t))], warn: [...c.warn, ...(yakin ? h.dobel.map(t => 'Dinyatakan bukan dobel. ' + t) : []), ...h.warn], h, yakin, catat: riwayat.some(x => x.src === r.id) };
-  }), nb = checks.filter(c => c.bad.length).length, total = rows.reduce((a, r) => a + num(r.data.total), 0);
+  }), nb = checks.filter(c => c.bad.length).length, total = Object.entries(rows.reduce((g, r) => { (g[r.data.uang || 'IDR'] ||= []).push(r); return g; }, {})).map(([c, a]) => uang(r2(a.reduce((s, r) => s + num(r.data.total), 0)), c)).join(' + ');
 
   function change(id, patch) {
     setRows(rs => rs.map(r => {
@@ -82,7 +82,7 @@ export default function Scanner({ master, canSave, canUndo, riwayat }) {
       const X = await import('xlsx'), wb = X.utils.book_new(), t = new Date(), p = n => String(n).padStart(2, '0');
       for (const [name, a] of sheets(rows)) {
         const ws = X.utils.aoa_to_sheet(a);
-        ws['!cols'] = a[0].map((_, c) => ({ wch: Math.min(45, Math.max(8, ...a.map(x => x[c] == null ? 0 : x[c].z ? 11 : String(x[c]).length + 1))) }));
+        ws['!cols'] = a[0].map((_, c) => ({ wch: Math.min(45, Math.max(8, ...a.map(x => x[c] == null ? 0 : x[c].z ? 13 : String(x[c]).length + 1))) }));
         X.utils.book_append_sheet(wb, ws, name);
       }
       const daftar = rows.map(dariKartu);
@@ -109,7 +109,7 @@ export default function Scanner({ master, canSave, canUndo, riwayat }) {
     {msg && <div className="msg" role="status">{msg}</div>}
     <datalist id="vendor">{vendors.map(v => <option key={v[1]} value={v[0]} />)}</datalist>
     {rows.length > 0 && <div className="bar">
-      <b>{rows.length} invoice, total Rp {rp(r2(total))}{nb ? ` · ${nb} belum lengkap` : ''}</b>
+      <b>{rows.length} invoice, total {total}{nb ? ` · ${nb} belum lengkap` : ''}</b>
       <button className="t del" onClick={clear} disabled={busy}>{sure ? 'Klik lagi untuk hapus' : 'Hapus semua'}</button>
       <button id="dl" onClick={download} disabled={busy || nb > 0}>Unduh Excel</button>
     </div>}
@@ -125,7 +125,7 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
   useEffect(() => { const u = URL.createObjectURL(r.img); setSrc(u); return () => URL.revokeObjectURL(u); }, [r.img]);
   const depts = useMemo(() => M.DP.map(x => <option key={x[0]} value={x[0]}>{x[1]} {x[2]}{x[3] ? ' (tutup)' : ''}</option>), [M]); // dihitung ulang setelah master diperbarui
   const inp = (k, label, props = {}) => <label>{label}<input value={d[k] ?? ''} onChange={e => set({ [k]: e.target.value })} {...props} /></label>;
-  const nom = (k, label) => inp(k, label, { type: 'number', step: 'any', inputMode: 'decimal', className: 'n' });
+  const cur = d.uang || 'IDR', nom = (k, label) => <Nominal key={k + cur} label={`${label} (${UANG[cur].s})`} value={d[k]} cur={cur} onChange={v => set({ [k]: v })} />;
   const sel = (k, label, opts) => <label>{label}<select value={d[k] ?? ''} onChange={e => set(k === 'dept' ? { dept: e.target.value, ...(pattern(e.target.value) ? { brand: pattern(e.target.value) } : {}) } : { [k]: e.target.value })}><option value="">(kosong)</option>{opts}</select></label>;
   const am = split(d), pat = pattern(d.dept), list = [...bad, ...warn];
   return <article className="card">
@@ -147,6 +147,7 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
       <label>ID vendor<input value={vendorId(d.supplier) ?? ''} readOnly tabIndex={-1} /></label>
       {inp('supplier', 'Supplier (nama kontak Odoo)', { list: 'vendor' })}
       {inp('customer', 'Customer')}
+      <label>Mata uang<select value={cur} onChange={e => set({ uang: e.target.value })}>{Object.entries(UANG).map(([c, u]) => <option key={c} value={c}>{u.s === c ? c : `${u.s} (${c})`}</option>)}</select></label>
       {nom('dpp', 'DPP')}{nom('ppn', 'PPN')}{nom('meterai', 'Meterai')}{nom('total', 'Total')}
       {sel('akun', 'Akun biaya', M.C.map(c => <option key={c[0]} value={c[0]}>{c.join(' ')}</option>))}
       {inp('toko', 'Nama showroom')}
@@ -156,7 +157,7 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
       <div className="w"><div className="lab">Brand, persen, dan bagian DPP</div>
         {d.brand.map((b, i) => <div className="br" key={b.id}><span>{brand(b.id)[1]}</span>
           <input type="number" step="any" inputMode="decimal" aria-label={'Persen ' + brand(b.id)[1]} value={b.p} onChange={e => set({ brand: d.brand.map(x => x === b ? { ...b, p: e.target.value } : x) })} />
-          <output>{rp(am[i])}</output><button className="t del" onClick={() => set({ brand: even(d.brand.filter(x => x !== b).map(x => x.id)) })}>Hapus</button></div>)}
+          <output>{angka(am[i], cur)}</output><button className="t del" onClick={() => set({ brand: even(d.brand.filter(x => x !== b).map(x => x.id)) })}>Hapus</button></div>)}
         <div className="ba"><select aria-label="Tambah brand" value="" onChange={e => set({ brand: even([...d.brand.map(b => b.id), e.target.value]) })}><option value="">+ Tambah brand</option>{M.BR.filter(b => !d.brand.some(x => x.id === String(b[0]))).map(b => <option key={b[0]} value={b[0]}>{b[1]}</option>)}</select>
           {d.brand.length > 1 && <button className="t" onClick={() => set({ brand: even(d.brand.map(b => b.id)) })}>Bagi rata</button>}
           {pat && <button className="t" onClick={() => set({ brand: pat })}>Pakai master brand</button>}</div></div>
@@ -167,4 +168,9 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
   </article>;
 }
 
-const Lalu = ({ x }) => <div className="lalu"><b>{x.ket}</b><span>{x.dari ? `Periode ${rentang(x.dari, x.sampai)}, ` : ''}DPP {rp(x.dpp)}, no {x.no}</span></div>;
+const Lalu = ({ x }) => <div className="lalu"><b>{x.ket}</b><span>{x.dari ? `Periode ${rentang(x.dari, x.sampai)}, ` : ''}DPP {uang(x.dpp, x.uang)}, no {x.no}</span></div>;
+// Kolom uang: saat diketik tampil apa adanya, setelah ditinggal tampil dengan pemisah ribuan. Yang disimpan selalu angka biasa
+function Nominal({ label, value, cur, onChange }) {
+  const [t, setT] = useState(null), tampil = value === '' || value == null ? '' : angka(value, cur);
+  return <label>{label}<input className="n" inputMode="decimal" autoComplete="off" value={t ?? tampil} onFocus={() => setT(tampil)} onBlur={() => setT(null)} onChange={e => { setT(e.target.value); onChange(bacaAngka(e.target.value, cur)); }} /></label>;
+}
