@@ -1,10 +1,10 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors, UANG, angka, uang, bacaAngka } from '../lib/master';
+import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors, UANG, angka, uang, bacaAngka, namaSR, gantiToko } from '../lib/master';
 import { isPdf, ocr, pdfPages, store, toCanvas } from '../lib/ocr';
 import { parseInvoice } from '../lib/parse';
-import { dariKartu, pasangPeriode, periksa, rentang, tanda } from '../lib/riwayat';
+import { aturPeriode, dariKartu, gantiPeriode, pasangPeriode, periksa, periode, rentang, tanda } from '../lib/riwayat';
 import { catatTagihan } from './actions';
 import MasterPanel from './master-panel';
 import RiwayatPanel from './riwayat-panel';
@@ -126,7 +126,10 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
   const depts = useMemo(() => M.DP.map(x => <option key={x[0]} value={x[0]}>{x[1]} {x[2]}{x[3] ? ' (tutup)' : ''}</option>), [M]); // dihitung ulang setelah master diperbarui
   const inp = (k, label, props = {}) => <label>{label}<input value={d[k] ?? ''} onChange={e => set({ [k]: e.target.value })} {...props} /></label>;
   const cur = d.uang || 'IDR', nom = (k, label) => <Nominal key={k + cur} label={`${label} (${UANG[cur].s})`} value={d[k]} cur={cur} onChange={v => set({ [k]: v })} />;
-  const sel = (k, label, opts) => <label>{label}<select value={d[k] ?? ''} onChange={e => set(k === 'dept' ? { dept: e.target.value, ...(pattern(e.target.value) ? { brand: pattern(e.target.value) } : {}) } : { [k]: e.target.value })}><option value="">(kosong)</option>{opts}</select></label>;
+  const sel = (k, label, opts) => <label>{label}<select value={d[k] ?? ''} onChange={e => set(k === 'dept' ? gantiDept(e.target.value) : { [k]: e.target.value })}><option value="">(kosong)</option>{opts}</select></label>;
+  // ganti toko: brand, nama showroom, dan nama toko di deskripsi ikut berubah
+  const gantiDept = id => { const br = pattern(id), t = namaSR(id, (br || d.brand).map(b => b.id)); return { dept: id, ...(br ? { brand: br } : {}), ...(t ? { toko: t.toko, ket: gantiToko(d.ket, `-SR ${t.toko}${t.tags && d.jenis !== 'LAIN' ? ' ' + t.tags : ''}`) } : {}) }; };
+  const pr = periode(d.ket, true), setPer = (k, v) => { if (!v) return; const x = aturPeriode(pr, k, v); set({ ket: gantiPeriode(d.ket, x.dari, x.sampai) }); };
   const am = split(d), pat = pattern(d.dept), list = [...bad, ...warn];
   return <article className="card">
     <div className="pic">
@@ -161,6 +164,9 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
         <div className="ba"><select aria-label="Tambah brand" value="" onChange={e => set({ brand: even([...d.brand.map(b => b.id), e.target.value]) })}><option value="">+ Tambah brand</option>{M.BR.filter(b => !d.brand.some(x => x.id === String(b[0]))).map(b => <option key={b[0]} value={b[0]}>{b[1]}</option>)}</select>
           {d.brand.length > 1 && <button className="t" onClick={() => set({ brand: even(d.brand.map(b => b.id)) })}>Bagi rata</button>}
           {pat && <button className="t" onClick={() => set({ brand: pat })}>Pakai master brand</button>}</div></div>
+      <label>Periode dari<input type="date" value={pr?.dari || ''} onChange={e => setPer('dari', e.target.value)} /></label>
+      <label>Periode sampai<input type="date" value={pr?.sampai || ''} onChange={e => setPer('sampai', e.target.value)} /></label>
+      <p className="w hint">Mengubah periode atau Dept code langsung mengubah deskripsi di bawah.</p>
       <label className="w">Deskripsi invoice<textarea value={d.ket} onChange={e => set({ ket: e.target.value })} /></label>
       <label className="w">Catatan (PPh, reimbursement, dll.)<textarea value={d.catatan} onChange={e => set({ catatan: e.target.value })} /></label>
       <div className="w"><button className="t del" onClick={onRemove}>Hapus invoice ini</button></div>

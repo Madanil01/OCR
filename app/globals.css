@@ -31,6 +31,7 @@ button:disabled,.off{opacity:.45;cursor:default}
 .ba{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.ba select{width:auto;max-width:100%;margin:0}
 .mst{display:block;margin-top:14px}.mst>summary{cursor:pointer;min-height:28px}.mst>summary span,.mst h3 span{color:var(--mut);font-weight:400;font-size:14px}.mst ol{padding-left:20px;color:var(--mut)}
 .mst ul{margin:4px 0;padding-left:20px;overflow-wrap:anywhere}.cek{border-top:1px solid var(--line);margin-top:14px}.cek h2{font-size:1.05rem;margin:14px 0 6px;overflow-wrap:anywhere}.cek h3{font-size:1rem;margin:12px 0 4px}.cek summary{cursor:pointer;font-weight:600;padding:4px 0}.cek p.bad{color:var(--bad)}
+.hint{margin:-4px 0 0;color:var(--mut);font-size:13px}
 .rwk{border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:14px;overflow-wrap:anywhere}.lalu{padding:3px 0}.lalu span{display:block;color:var(--mut)}.rwk summary{cursor:pointer;color:var(--acc);padding:4px 0}
 .mst .cari{margin-top:14px}.mst .rw{list-style:none;padding:0}.rw li{display:flex;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0;font-size:14px}.rw .t{flex:none}
 dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh;overflow:auto}dialog img{display:block;max-width:none;width:min(1400px,220vw)}dialog::backdrop{background:#000b}
