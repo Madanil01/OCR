@@ -123,10 +123,11 @@ export default function Scanner({ master, canSave, canUndo, riwayat }) {
 function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onTurn, onRemove }) {
   const d = r.data, [src, setSrc] = useState('');
   useEffect(() => { const u = URL.createObjectURL(r.img); setSrc(u); return () => URL.revokeObjectURL(u); }, [r.img]);
-  const depts = useMemo(() => M.DP.map(x => <option key={x[0]} value={x[0]}>{x[1]} {x[2]}{x[3] ? ' (tutup)' : ''}</option>), [M]); // dihitung ulang setelah master diperbarui
+  const depts = useMemo(() => M.DP.map(x => [String(x[0]), `${x[1]} ${x[2]}${x[3] ? ' (tutup)' : ''}`]), [M]); // dihitung ulang setelah master diperbarui
+  const akuns = useMemo(() => M.C.map(c => [String(c[0]), c.join(' '), KATA[c[0]]]), [M]);
   const inp = (k, label, props = {}) => <label>{label}<input value={d[k] ?? ''} onChange={e => set({ [k]: e.target.value })} {...props} /></label>;
   const cur = d.uang || 'IDR', nom = (k, label) => <Nominal key={k + cur} label={`${label} (${UANG[cur].s})`} value={d[k]} cur={cur} onChange={v => set({ [k]: v })} />;
-  const sel = (k, label, opts) => <label>{label}<select value={d[k] ?? ''} onChange={e => set(k === 'dept' ? gantiDept(e.target.value) : { [k]: e.target.value })}><option value="">(kosong)</option>{opts}</select></label>;
+  const sel = (k, label, opts) => <label>{label}<select value={d[k] ?? ''} onChange={e => set({ [k]: e.target.value })}><option value="">(kosong)</option>{opts}</select></label>;
   // ganti toko: brand, nama showroom, dan nama toko di deskripsi ikut berubah
   const gantiDept = id => { const br = pattern(id), t = namaSR(id, (br || d.brand).map(b => b.id)); return { dept: id, ...(br ? { brand: br } : {}), ...(t ? { toko: t.toko, ket: gantiToko(d.ket, `-SR ${t.toko}${t.tags && d.jenis !== 'LAIN' ? ' ' + t.tags : ''}`) } : {}) }; };
   const pr = periode(d.ket, true), setPer = (k, v) => { if (!v) return; const x = aturPeriode(pr, k, v); set({ ket: gantiPeriode(d.ket, x.dari, x.sampai) }); };
@@ -152,16 +153,16 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
       {inp('customer', 'Customer')}
       <label>Mata uang<select value={cur} onChange={e => set({ uang: e.target.value })}>{Object.entries(UANG).map(([c, u]) => <option key={c} value={c}>{u.s === c ? c : `${u.s} (${c})`}</option>)}</select></label>
       {nom('dpp', 'DPP')}{nom('ppn', 'PPN')}{nom('meterai', 'Meterai')}{nom('total', 'Total')}
-      {sel('akun', 'Akun biaya', M.C.map(c => <option key={c[0]} value={c[0]}>{c.join(' ')}</option>))}
+      <Pilih label="Akun biaya" value={d.akun} opts={akuns} onChange={v => set({ akun: v })} />
       {inp('toko', 'Nama showroom')}
-      {sel('dept', 'Dept code', depts)}
+      <Pilih label="Dept code" value={d.dept} opts={depts} onChange={v => set(gantiDept(v))} />
       {sel('pajak', 'Pajak PPN', PPN.map(t => <option key={t}>{t}</option>))}
       {sel('pph', 'Pajak PPh', PPH.map(t => <option key={t}>{t}</option>))}
       <div className="w"><div className="lab">Brand, persen, dan bagian DPP</div>
         {d.brand.map((b, i) => <div className="br" key={b.id}><span>{brand(b.id)[1]}</span>
           <input type="number" step="any" inputMode="decimal" aria-label={'Persen ' + brand(b.id)[1]} value={b.p} onChange={e => set({ brand: d.brand.map(x => x === b ? { ...b, p: e.target.value } : x) })} />
           <output>{angka(am[i], cur)}</output><button className="t del" onClick={() => set({ brand: even(d.brand.filter(x => x !== b).map(x => x.id)) })}>Hapus</button></div>)}
-        <div className="ba"><select aria-label="Tambah brand" value="" onChange={e => set({ brand: even([...d.brand.map(b => b.id), e.target.value]) })}><option value="">+ Tambah brand</option>{M.BR.filter(b => !d.brand.some(x => x.id === String(b[0]))).map(b => <option key={b[0]} value={b[0]}>{b[1]}</option>)}</select>
+        <div className="ba"><Pilih label="Tambah brand" sembunyi kosong="+ Tambah brand (ketik untuk cari)" value="" opts={M.BR.filter(b => !d.brand.some(x => x.id === String(b[0]))).map(b => [String(b[0]), b[1], `${b[0]} ${KODE[b[0]] || ''}`])} onChange={v => v && set({ brand: even([...d.brand.map(b => b.id), v]) })} />
           {d.brand.length > 1 && <button className="t" onClick={() => set({ brand: even(d.brand.map(b => b.id)) })}>Bagi rata</button>}
           {pat && <button className="t" onClick={() => set({ brand: pat })}>Pakai master brand</button>}</div></div>
       <label>Periode dari<input type="date" value={pr?.dari || ''} onChange={e => setPer('dari', e.target.value)} /></label>
@@ -172,6 +173,30 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
       <div className="w"><button className="t del" onClick={onRemove}>Hapus invoice ini</button></div>
     </div>
   </article>;
+}
+
+// kata kunci tambahan untuk pencarian (tidak tampil): nama akun Odoo berbahasa Inggris, kode singkat brand di deskripsi
+const KATA = { 708000: 'listrik pln air pdam gas energi', 717000: 'sewa', 108200: 'sewa service charge promotion levy', 710000: 'telepon internet wifi pulsa', 707000: 'perbaikan servis perawatan', 709000: 'perawatan gedung pest control', 711000: 'kantor atk', 718000: 'asuransi', 716000: 'pajak izin pbb', 715000: 'konsultan jasa', 712000: 'kirim ekspedisi', 704000: 'transport perjalanan dinas', 706000: 'iklan promosi', 721000: 'kebersihan cleaning', 728000: 'kesehatan obat' };
+const KODE = { 787: 'VL', 1270: 'VD', 790: 'AP', 788: 'KC kent' };
+// Pilihan yang bisa dicari: klik lalu ketik sebagian nama/kode (boleh beberapa kata, urutan bebas), panah atas/bawah + Enter untuk memilih
+function Pilih({ label, value, opts, onChange, kosong = '(kosong)', sembunyi }) {
+  const [q, setQ] = useState(null), [i, setI] = useState(0), inp = useRef(null), ul = useRef(null);
+  const now = opts.find(o => o[0] === String(value ?? ''))?.[1] || '';
+  const ws = (q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = q == null ? [] : [...(!sembunyi && !ws.length ? [['', '(kosong)']] : []), ...opts.filter(o => { const t = `${o[1]} ${o[2] || ''}`.toLowerCase(); return ws.every(w => t.includes(w)); })];
+  useEffect(() => { ul.current?.children[i]?.scrollIntoView({ block: 'nearest' }); }, [i, q]);
+  const pilih = o => { setQ(null); inp.current?.blur(); if (o[0] !== String(value ?? '')) onChange(o[0]); };
+  const key = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setI(j => Math.max(0, Math.min(hit.length - 1, j + (e.key === 'ArrowDown' ? 1 : -1)))); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (hit[i]) pilih(hit[i]); }
+    else if (e.key === 'Escape') { setQ(null); inp.current?.blur(); }
+  };
+  return <label className={'pl' + (sembunyi ? ' plb' : '')}><span className={sembunyi ? 'sr' : undefined}>{label}</span>
+    <input ref={inp} role="combobox" aria-expanded={q != null} aria-autocomplete="list" autoComplete="off" value={q ?? now} placeholder={now || kosong}
+      onFocus={() => { setQ(''); setI(0); }} onBlur={() => setQ(null)} onChange={e => { setQ(e.target.value); setI(0); }} onKeyDown={key} />
+    {q != null && <ul ref={ul} role="listbox">{hit.map((o, j) => <li key={o[0]} role="option" aria-selected={j === i} onMouseEnter={() => setI(j)} onMouseDown={e => { e.preventDefault(); pilih(o); }}>{o[1]}</li>)}
+      {!hit.length && <li className="no">Tidak ketemu</li>}</ul>}
+  </label>;
 }
 
 const Lalu = ({ x }) => <div className="lalu"><b>{x.ket}</b><span>{x.dari ? `Periode ${rentang(x.dari, x.sampai)}, ` : ''}DPP {uang(x.dpp, x.uang)}, no {x.no}</span></div>;

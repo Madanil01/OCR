@@ -37,3 +37,6 @@ button:disabled,.off{opacity:.45;cursor:default}
 dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh;overflow:auto}dialog img{display:block;max-width:none;width:min(1400px,220vw)}dialog::backdrop{background:#000b}
 .login{display:grid;gap:14px;max-width:360px;margin:12vh auto 0}
 @media(max-width:600px){.pick .btn{flex:1 1 100%}.pic{flex-basis:100%}.pic img{max-height:240px;object-fit:cover;object-position:top}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.br{grid-template-columns:minmax(0,1fr) 76px 60px}.br output{display:none}}
+.pl{position:relative}.pl ul{position:absolute;z-index:5;left:0;min-width:min(320px,80vw);width:100%;top:100%;margin:2px 0 0;padding:4px 0;list-style:none;max-height:280px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px #0003;color:var(--ink);font-size:15px}
+.pl li{padding:9px 10px;cursor:pointer;overflow-wrap:anywhere}.pl li[aria-selected=true]{background:var(--acc);color:var(--on)}.pl li.no{color:var(--mut);cursor:default}
+.plb{flex:1 1 240px;max-width:420px}.plb input{margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
