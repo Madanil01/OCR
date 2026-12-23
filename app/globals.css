@@ -40,3 +40,4 @@ dialog{border:0;padding:0;background:#000;max-width:96vw;max-height:96vh;overflo
 .pl{position:relative}.pl ul{position:absolute;z-index:5;left:0;min-width:min(320px,80vw);width:100%;top:100%;margin:2px 0 0;padding:4px 0;list-style:none;max-height:280px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px #0003;color:var(--ink);font-size:15px}
 .pl li{padding:9px 10px;cursor:pointer;overflow-wrap:anywhere}.pl li[aria-selected=true]{background:var(--acc);color:var(--on)}.pl li.no{color:var(--mut);cursor:default}
 .plb{flex:1 1 240px;max-width:420px}.plb input{margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.oto{border-left:3px solid var(--acc);padding:4px 10px;font-size:14px;color:var(--ink)}.oto .t{display:block;margin-top:2px;padding-left:0}

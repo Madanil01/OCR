@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { M, PPH, PPN, brand, even, issues, num, pattern, prepare, r2, rp, setMaster, sheets, split, vendorId, vendors, UANG, angka, uang, bacaAngka, namaSR, gantiToko } from '../lib/master';
 import { isPdf, ocr, pdfPages, store, toCanvas } from '../lib/ocr';
 import { parseInvoice } from '../lib/parse';
-import { aturPeriode, dariKartu, gantiPeriode, pasangPeriode, periksa, periode, rentang, tanda } from '../lib/riwayat';
+import { aturPeriode, dariKartu, gantiPeriode, isiOtomatis, pasangPeriode, periksa, periode, rentang, tanda } from '../lib/riwayat';
 import { catatTagihan } from './actions';
 import MasterPanel from './master-panel';
 import RiwayatPanel from './riwayat-panel';
@@ -33,6 +33,8 @@ export default function Scanner({ master, canSave, canUndo, riwayat }) {
   }
   const remove = id => { setRows(rs => rs.filter(r => r.id !== id)); store(s => s.delete(id)); };
 
+  // periode lanjutan dari database tagihan, bila toko dan jenisnya sudah pernah ditagih
+  const oto = (r, list) => ({ ...r, data: { ...r.data, ...isiOtomatis(r, riwayat, list) } });
   async function scan(src, turn, label) {
     let first;
     for (const t of turn == null ? [0, 1, 3, 2] : [turn]) { // foto menyamping atau terbalik: dicoba diputar sendiri
@@ -63,17 +65,17 @@ export default function Scanner({ master, canSave, canUndo, riwayat }) {
   async function read(files) {
     const all = [...files]; files = all.filter(f => f.type.startsWith('image/') || isPdf(f)); if (busy || !all.length) return;
     if (!files.length) { setMsg('File harus berupa foto (JPG, PNG) atau PDF.'); return; }
-    const fail = []; setMsg('');
+    const fail = [], baru = []; setMsg('');
     for (let i = 0; i < files.length; i++) {
       const label = files.length > 1 ? `Membaca ${i + 1} dari ${files.length}` : 'Membaca invoice'; setJob({ label, p: 0 });
-      try { const r = { id: Date.now() + '-' + i, ...await (isPdf(files[i]) ? scanPdf(files[i], label) : scan(files[i], null, label)) }; store(s => s.put(r)); setRows(x => [...x, r]); }
+      try { const r = oto({ id: Date.now() + '-' + i, ...await (isPdf(files[i]) ? scanPdf(files[i], label) : scan(files[i], null, label)) }, [...rows, ...baru]); baru.push(r); store(s => s.put(r)); setRows(x => [...x, r]); }
       catch (e) { fail.push(`${files[i].name} (${e.message})`); }
     }
     setJob(null); setMsg(fail.length ? 'Gagal dibaca: ' + fail.join(', ') : 'Selesai. Cocokkan dengan dokumen asli sebelum diunduh.');
   }
   async function turn(r) {
     setJob({ label: 'Memutar dan membaca ulang', p: 0 }); setMsg('');
-    try { const n = { id: r.id, ...await scan(r.img, 1, 'Memutar dan membaca ulang') }; store(s => s.put(n)); setRows(x => x.map(y => y.id === r.id ? n : y)); }
+    try { const n = oto({ id: r.id, ...await scan(r.img, 1, 'Memutar dan membaca ulang') }, rows); store(s => s.put(n)); setRows(x => x.map(y => y.id === r.id ? n : y)); }
     catch (e) { setMsg('Gagal dibaca: ' + e.message); }
     setJob(null);
   }
@@ -113,14 +115,14 @@ export default function Scanner({ master, canSave, canUndo, riwayat }) {
       <button className="t del" onClick={clear} disabled={busy}>{sure ? 'Klik lagi untuk hapus' : 'Hapus semua'}</button>
       <button id="dl" onClick={download} disabled={busy || nb > 0}>Unduh Excel</button>
     </div>}
-    {rows.map((r, i) => <Card key={r.id} r={r} check={checks[i]} busy={busy} set={p => change(r.id, p)} onZoom={setZoom} onTurn={() => turn(r)} onRemove={() => remove(r.id)} />)}
+    {rows.map((r, i) => <Card key={r.id} r={r} check={checks[i]} busy={busy} lanjut={data => isiOtomatis({ id: r.id, data }, riwayat, rows)} set={p => change(r.id, p)} onZoom={setZoom} onTurn={() => turn(r)} onRemove={() => remove(r.id)} />)}
     <RiwayatPanel riwayat={riwayat} canSave={canSave} busy={busy} />
     <MasterPanel master={master} canSave={canSave} canUndo={canUndo} busy={busy} />
     <dialog ref={dlg} onClick={() => dlg.current.close()} onClose={() => setZoom(null)}>{zoom && <img src={zoom} alt="Invoice ukuran besar" />}</dialog>
   </>;
 }
 
-function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onTurn, onRemove }) {
+function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, lanjut, onZoom, onTurn, onRemove }) {
   const d = r.data, [src, setSrc] = useState('');
   useEffect(() => { const u = URL.createObjectURL(r.img); setSrc(u); return () => URL.revokeObjectURL(u); }, [r.img]);
   const depts = useMemo(() => M.DP.map(x => [String(x[0]), `${x[1]} ${x[2]}${x[3] ? ' (tutup)' : ''}`]), [M]); // dihitung ulang setelah master diperbarui
@@ -129,8 +131,9 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
   const cur = d.uang || 'IDR', nom = (k, label) => <Nominal key={k + cur} label={`${label} (${UANG[cur].s})`} value={d[k]} cur={cur} onChange={v => set({ [k]: v })} />;
   const sel = (k, label, opts) => <label>{label}<select value={d[k] ?? ''} onChange={e => set({ [k]: e.target.value })}><option value="">(kosong)</option>{opts}</select></label>;
   // ganti toko: brand, nama showroom, dan nama toko di deskripsi ikut berubah
-  const gantiDept = id => { const br = pattern(id), t = namaSR(id, (br || d.brand).map(b => b.id)); return { dept: id, ...(br ? { brand: br } : {}), ...(t ? { toko: t.toko, ket: gantiToko(d.ket, `-SR ${t.toko}${t.tags && d.jenis !== 'LAIN' ? ' ' + t.tags : ''}`) } : {}) }; };
-  const pr = periode(d.ket, true), setPer = (k, v) => { if (!v) return; const x = aturPeriode(pr, k, v); set({ ket: gantiPeriode(d.ket, x.dari, x.sampai) }); };
+  // ganti toko: periode otomatis dihitung ulang dari tagihan terakhir toko baru, kecuali periodenya sudah diubah sendiri
+  const gantiDept = id => { const br = pattern(id), t = namaSR(id, (br || d.brand).map(b => b.id)), p = { dept: id, ...(br ? { brand: br } : {}), ...(t ? { toko: t.toko, ket: gantiToko(d.ket, `-SR ${t.toko}${t.tags && d.jenis !== 'LAIN' ? ' ' + t.tags : ''}`) } : {}) }; return d.manual ? p : { ...p, ...lanjut({ ...d, ...p }) }; };
+  const pr = periode(d.ket, true), setPer = (k, v) => { if (!v) return; const x = aturPeriode(pr, k, v); set({ ket: gantiPeriode(d.ket, x.dari, x.sampai), oto: '', manual: true }); };
   const am = split(d), pat = pattern(d.dept), list = [...bad, ...warn];
   return <article className="card">
     <div className="pic">
@@ -167,7 +170,9 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, onZoom, onT
           {pat && <button className="t" onClick={() => set({ brand: pat })}>Pakai master brand</button>}</div></div>
       <label>Periode dari<input type="date" value={pr?.dari || ''} onChange={e => setPer('dari', e.target.value)} /></label>
       <label>Periode sampai<input type="date" value={pr?.sampai || ''} onChange={e => setPer('sampai', e.target.value)} /></label>
-      <p className="w hint">Mengubah periode atau Dept code langsung mengubah deskripsi di bawah.</p>
+      {d.oto ? <div className="w oto">Periode diisi otomatis, lanjutan dari tagihan terakhir toko ini (no {d.oto}). Periode yang terbaca di invoice: {d.baca ? rentang(d.baca.dari, d.baca.sampai) : 'tidak ada'}.
+        {d.baca && <button className="t" onClick={() => set({ ket: gantiPeriode(d.ket, d.baca.dari, d.baca.sampai), oto: '', manual: true })}>Pakai periode di invoice</button>}</div>
+        : <p className="w hint">Mengubah periode atau Dept code langsung mengubah deskripsi di bawah.</p>}
       <label className="w">Deskripsi invoice<textarea value={d.ket} onChange={e => set({ ket: e.target.value })} /></label>
       <label className="w">Catatan (PPh, reimbursement, dll.)<textarea value={d.catatan} onChange={e => set({ catatan: e.target.value })} /></label>
       <div className="w"><button className="t del" onClick={onRemove}>Hapus invoice ini</button></div>
