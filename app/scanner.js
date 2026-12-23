@@ -170,7 +170,7 @@ function Card({ r, check: { bad, warn, h, yakin, catat }, set, busy, lanjut, onZ
           {pat && <button className="t" onClick={() => set({ brand: pat })}>Pakai master brand</button>}</div></div>
       <label>Periode dari<input type="date" value={pr?.dari || ''} onChange={e => setPer('dari', e.target.value)} /></label>
       <label>Periode sampai<input type="date" value={pr?.sampai || ''} onChange={e => setPer('sampai', e.target.value)} /></label>
-      {d.oto ? <div className="w oto">Periode diisi otomatis, lanjutan dari tagihan terakhir toko ini (no {d.oto}). Periode yang terbaca di invoice: {d.baca ? rentang(d.baca.dari, d.baca.sampai) : 'tidak ada'}.
+      {d.oto ? <div className="w oto">{d.otoSama ? `Periode diisi dari database: invoice ini sudah tercatat (no ${d.oto}).` : `Periode diisi otomatis, lanjutan dari tagihan terakhir toko ini (no ${d.oto}).`} Periode yang terbaca di invoice: {d.baca ? rentang(d.baca.dari, d.baca.sampai) : 'tidak ada'}.
         {d.baca && <button className="t" onClick={() => set({ ket: gantiPeriode(d.ket, d.baca.dari, d.baca.sampai), oto: '', manual: true })}>Pakai periode di invoice</button>}</div>
         : <p className="w hint">Mengubah periode atau Dept code langsung mengubah deskripsi di bawah.</p>}
       <label className="w">Deskripsi invoice<textarea value={d.ket} onChange={e => set({ ket: e.target.value })} /></label>
